@@ -150,6 +150,20 @@ TREND_X0, TREND_Y0 = 592300.0, 7015058.8
 Z_REF_TILT = 1053.5  # ancora o plano em boundary(prof=350) = 703.5 (media real do contato)
 
 
+def elevacao_fundo_bloco(x, y, elevacao_fn):
+    """Cota (Z) do piso do bloco (base da ultima camada) num ponto: o mesmo plano de mergulho
+    usado em grid_contatos[-1], limitado pelo relevo. Os diques descem ate aqui e nao passam do bloco."""
+    plano = Z_REF_TILT + TREND_A * (x - TREND_X0) + TREND_B * (y - TREND_Y0) - PROFUNDIDADE_CAMADAS[-1]
+    return min(plano, elevacao_fn(x, y))
+
+
+def elevacao_topo_irati(x, y, elevacao_fn):
+    """Cota (Z) do topo da Irati (contato 2, a camada logo abaixo da Serra Alta): limite inferior das
+    soleiras, que ocupam a Serra Alta inteira e nao passam para a Irati. Mesmo plano de grid_contatos[2]."""
+    plano = Z_REF_TILT + TREND_A * (x - TREND_X0) + TREND_B * (y - TREND_Y0) - PROFUNDIDADE_CAMADAS[2]
+    return min(plano, elevacao_fn(x, y))
+
+
 def elevacao_serra_alta(x, y, elevacao_fn):
     """Cota (Z) do topo da formacao Serra Alta num ponto (x,y) -- mesmo plano
     de mergulho regional + erosao contra o relevo real ja usado pra desenhar
@@ -487,8 +501,8 @@ def montar_estado(eixo, j, invertido, grid_x, grid_y, grid_z, grid_contatos, top
     dados["quaternario_fundo"] = dict(x=gx, y=gy, z=cortar(fundo_quat))
 
     for chave, _, _, grupo, _ in itx.CLASSES:   # soleiras e fingers: ate o topo da Serra Alta; diques: corpo vertical
-        kw = (dict(base_fn=lambda x, y: elevacao_serra_alta(x, y, elevacao_fn), espessura_minima=ESPESSURA_MINIMA_SILL)
-              if grupo == "Soleira" else dict(base_absoluta=BASE_Z_ABSOLUTA))
+        kw = (dict(base_fn=lambda x, y: elevacao_topo_irati(x, y, elevacao_fn), espessura_minima=ESPESSURA_MINIMA_SILL)
+              if grupo == "Soleira" else dict(base_fn=lambda x, y: elevacao_fundo_bloco(x, y, elevacao_fn), espessura_minima=ESPESSURA_MINIMA_SILL))
         dados[chave] = construir_corpo_cortado(corpos_gdf[chave], elevacao_fn, eixo, valor_corte, bbox_amplo, invertido=invertido, **kw)
 
     for nome in ORDEM_FORMACOES:
@@ -548,7 +562,7 @@ def main():
     corpos_gdf = {chave: gdf_lito[gdf_lito["unidade"] == rotulo] for chave, _, rotulo, _, _ in itx.CLASSES}
     print("intrusivas por classe:", {k: len(g) for k, g in corpos_gdf.items()})
     elevacao_fn = montar_elevador(xyz)
-    margem = 2000.0
+    margem = 0.0   # diques e corpos so ate o limite do bloco
     bbox_amplo = (xmin - margem, ymin - margem, xmax + margem, ymax + margem)
 
     # inclui sill/dique tambem como decalque plano (alem dos solidos sempre
