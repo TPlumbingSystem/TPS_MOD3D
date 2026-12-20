@@ -201,3 +201,6 @@ FRAG = [
     ["Depósitos de planície de maré arenosos", "Sandy tidal-flat deposits"], ["Gnaisses Granulíticos", "Granulitic Gneisses"],
     ["Granito ", "Granite "], ["rítmica", "rhythmic"], ["pelítica", "pelitic"],
 ]
+DICT.update({"Legenda": "Legend", "Exagero vertical": "Vertical exaggeration"})
+RX.append([r"^Restaurar padrão \((\d+)\)$", "", "Restore defaults ($1)"])
+DICT.update({"Volta cor, camadas, estruturas, exagero e tema ao padrão": "Resets colour, layers, structures, exaggeration and theme to default"})

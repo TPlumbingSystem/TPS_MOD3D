@@ -882,7 +882,7 @@ def main():
         ),
         legend=dict(x=0.02, y=0.98, bgcolor="rgba(45,10,74,0.75)", bordercolor=MARCA_ROXO, borderwidth=1,
                     font=dict(color=MARCA_CINZA_CLARO)),
-        margin=dict(l=0, r=0, t=10, b=80),
+        margin=dict(l=0, r=0, t=10, b=116),
         updatemenus=[
             dict(
                 type="buttons", direction="left", showactive=False,
@@ -965,7 +965,7 @@ def main():
             dict(
                 active=round(OPACIDADE_INICIAL_TOPO * 10) - OPACIDADE_MIN_OP,
                 currentvalue=dict(prefix="Opacidade: ", xanchor="left", font=dict(color=MARCA_CINZA_CLARO)),
-                pad=dict(t=30, b=10),
+                pad=dict(t=12, b=10),
                 x=0.02, y=0.0, len=0.4, xanchor="left",
                 bgcolor=MARCA_ROXO_ESCURO, activebgcolor=MARCA_ROXO, bordercolor=MARCA_ROXO,
                 font=dict(color=MARCA_CINZA_CLARO, family=MARCA_FONTE),
@@ -990,7 +990,7 @@ def main():
             dict(
                 active=N_CORTE - 1,
                 currentvalue=dict(prefix="Corte (Leste-Oeste) em X: ", xanchor="left", font=dict(color=MARCA_CINZA_CLARO)),
-                pad=dict(t=30, b=10),
+                pad=dict(t=12, b=10),
                 x=0.55, y=0.0, len=0.4, xanchor="left",
                 bgcolor=MARCA_ROXO_ESCURO, activebgcolor=MARCA_ROXO, bordercolor=MARCA_ROXO,
                 font=dict(color=MARCA_CINZA_CLARO, family=MARCA_FONTE),
@@ -1041,8 +1041,11 @@ def main():
     }})();
     """ if logo_b64 else ""
 
+    ux_js = (Path(__file__).parent / "ux_logica.js").read_text(encoding="utf-8")
+    ux_js += "\n" + (Path(__file__).parent / "ux_legenda.js").read_text(encoding="utf-8")
     post_script = f"""
     {marca_html}
+    {ux_js}
     (function() {{
         var N_CORTE = {N_CORTE};
         var INDICE_PONTOS_CAMPO = {idx_pontos_campo};
@@ -1069,6 +1072,14 @@ def main():
             return steps;
         }}
 
+        // UX: Plotly.animate com mode 'immediate' rejeita a promessa quando outro quadro a interrompe (normal aqui:
+        // o corte anima de passo em passo); sem o catch isso aparecia como "Uncaught (in promise)" no console.
+        function animarPara(quadro) {{
+            var p = Plotly.animate(gd, [quadro], {{mode: 'immediate', frame: {{duration: 0, redraw: true}}, transition: {{duration: 0}}}});
+            if (p && p.catch) p.catch(function() {{}});
+            return p;
+        }}
+
         function irParaEixo(e) {{
             eixoAtual = e;
             var posFinal = N_CORTE - 1;  // sem corte ao trocar de eixo
@@ -1077,9 +1088,7 @@ def main():
                 'sliders[1].active': posFinal,
                 'sliders[1].currentvalue.prefix': EIXOS[e].prefixo,
             }});
-            Plotly.animate(gd, [EIXOS[e].nome + '_' + posFinal], {{
-                mode: 'immediate', frame: {{duration: 0, redraw: true}}, transition: {{duration: 0}},
-            }});
+            animarPara(EIXOS[e].nome + '_' + posFinal);
         }}
 
         // "Solido": forca opacidade 1.0 na topografia + camadas (que normalmente
@@ -1087,13 +1096,32 @@ def main():
         // unidades no corte sem a transparencia atrapalhando. OFF restaura a
         // opacidade da topografia pro valor do slider de opacidade atual.
         function irParaSolido(ativado) {{
+            var l = UX.novoLote();
             if (ativado) {{
-                Plotly.restyle(gd, {{opacity: 1.0}}, INDICES_SOLIDO);
+                l.restyle({{opacity: 1.0}}, INDICES_SOLIDO);
             }} else {{
                 var step = gd.layout.sliders[0].steps[gd.layout.sliders[0].active];
-                Plotly.restyle(gd, {{opacity: step.args[0].opacity}}, [0]);
-                Plotly.restyle(gd, {{opacity: 0.95}}, INDICES_SOLIDO.slice(1));
+                l.restyle({{opacity: step.args[0].opacity}}, [0]);
+                l.restyle({{opacity: 0.95}}, INDICES_SOLIDO.slice(1));
             }}
+            UX.aplicarLote(Plotly, gd, l);   // um unico redesenho
+        }}
+
+        // UX (Tesler): o que o usuario escondeu pela legenda continua escondido quando um controle liga a camada de novo.
+        var ocultasLeg = [];
+        function visibilidadePara(indices, permitido) {{
+            var atual = gd.data.map(function(t) {{ return t.visible; }});
+            var perm = atual.map(function(v) {{ return v !== false; }});
+            indices.forEach(function(i) {{ perm[i] = permitido; }});
+            var r = UX.visibilidadeFinal({{atual: atual, permitido: perm, ocultas: ocultasLeg}});
+            ocultasLeg = r.ocultas;
+            return indices.map(function(i) {{ return r.visible[i]; }});
+        }}
+        function ligarCurvas(indices, ligado) {{
+            if (!indices.length) return Promise.resolve();
+            var l = UX.novoLote();
+            l.restyle({{visible: visibilidadePara(indices, ligado)}}, indices);
+            return UX.aplicarLote(Plotly, gd, l);
         }}
 
         // botoes de liga/desliga (Solido, Topografia, Pontos de Campo) viram
@@ -1102,12 +1130,9 @@ def main():
         // varios botoes, ja que sao uma ESCOLHA entre opcoes, nao um
         // liga/desliga de verdade. indiceMenu = posicao em updatemenus,
         // usado pra atualizar o texto do proprio botao depois do clique.
-        function atualizarLabelBotao(indiceMenu, texto, indiceBotao) {{
-            indiceBotao = indiceBotao || 0;
-            var patch = {{}};
-            patch['updatemenus[' + indiceMenu + '].buttons[' + indiceBotao + '].label'] = texto;
-            Plotly.relayout(gd, patch);
-        }}
+        // UX (Doherty): os menus do Plotly estao escondidos (visible=false); o texto deles nao aparece em lugar nenhum,
+        // entao atualiza-lo era so uma 2a chamada ao Plotly em cada clique. A barra HTML mostra o estado.
+        function atualizarLabelBotao(indiceMenu, texto, indiceBotao) {{}}
 
         var solidoAtivo = false;
         function alternarSolido() {{
@@ -1119,33 +1144,33 @@ def main():
         var topografiaAtiva = true;
         function alternarTopografia() {{
             topografiaAtiva = !topografiaAtiva;
-            Plotly.restyle(gd, {{visible: topografiaAtiva}}, [0]);
+            ligarCurvas([0], topografiaAtiva);
             atualizarLabelBotao(5, topografiaAtiva ? 'Topografia: ON' : 'Topografia: OFF');
         }}
 
         var pontosCampoAtivos = false;
         function alternarPontosCampo() {{
             pontosCampoAtivos = !pontosCampoAtivos;
-            Plotly.restyle(gd, {{visible: pontosCampoAtivos}}, [INDICE_PONTOS_CAMPO]);
+            ligarCurvas([INDICE_PONTOS_CAMPO], pontosCampoAtivos);
             atualizarLabelBotao(6, pontosCampoAtivos ? 'Pontos de Campo: ON' : 'Pontos de Campo: OFF');
         }}
 
         var lineamentosAtivos = false;
         function alternarLineamentos() {{
             lineamentosAtivos = !lineamentosAtivos;
-            if (INDICES_LINEAMENTOS.length) Plotly.restyle(gd, {{visible: lineamentosAtivos}}, INDICES_LINEAMENTOS);
+            ligarCurvas(INDICES_LINEAMENTOS, lineamentosAtivos);
         }}
 
         var estruturasAtivas = false;
         function alternarEstruturas() {{
             estruturasAtivas = !estruturasAtivas;
-            if (INDICES_ESTRUTURAS.length) Plotly.restyle(gd, {{visible: estruturasAtivas}}, INDICES_ESTRUTURAS);
+            ligarCurvas(INDICES_ESTRUTURAS, estruturasAtivas);
         }}
 
         var geoquimicaAtiva = false;
         function alternarGeoquimica() {{
             geoquimicaAtiva = !geoquimicaAtiva;
-            Plotly.restyle(gd, {{visible: geoquimicaAtiva}}, [INDICE_GEOQUIMICA]);
+            ligarCurvas([INDICE_GEOQUIMICA], geoquimicaAtiva);
             atualizarLabelBotao(8, geoquimicaAtiva ? 'Geoquímica: ON' : 'Geoquímica: OFF');
         }}
 
@@ -1186,8 +1211,10 @@ def main():
                 patch['sliders[' + s + '].font.color'] = t.texto;
                 patch['sliders[' + s + '].currentvalue.font.color'] = t.texto;
             }}
-            Plotly.relayout(gd, patch);
-            Plotly.restyle(gd, {{'colorbar.tickfont.color': t.texto, 'colorbar.title.font.color': t.texto}}, [0]);
+            var lote = UX.novoLote();
+            lote.relayout(patch);
+            lote.restyle({{'colorbar.tickfont.color': t.texto, 'colorbar.title.font.color': t.texto}}, [0]);
+            UX.aplicarLote(Plotly, gd, lote);   // um unico redesenho (antes: relayout + restyle)
             document.body.style.background = t.paper;
             var raiz = document.documentElement.style, claro = nome === 'claro';
             raiz.setProperty('--barra-bg', claro ? '#FFFFFF' : '{MARCA_ROXO_ESCURO}');
@@ -1211,9 +1238,7 @@ def main():
             animandoCorte = false;
             var posFinal = N_CORTE - 1;
             Plotly.relayout(gd, {{'sliders[1].active': posFinal}});
-            Plotly.animate(gd, [EIXOS[eixoAtual].nome + '_' + posFinal], {{
-                mode: 'immediate', frame: {{duration: 0, redraw: true}}, transition: {{duration: 0}},
-            }});
+            animarPara(EIXOS[eixoAtual].nome + '_' + posFinal);
         }}
 
         function tocarAnimacaoCorte() {{
@@ -1223,9 +1248,7 @@ def main():
             function passo() {{
                 if (!animandoCorte) return;
                 Plotly.relayout(gd, {{'sliders[1].active': p}});
-                Plotly.animate(gd, [EIXOS[eixoAtual].nome + '_' + p], {{
-                    mode: 'immediate', frame: {{duration: 0, redraw: true}}, transition: {{duration: 0}},
-                }});
+                animarPara(EIXOS[eixoAtual].nome + '_' + p);
                 if (p === N_CORTE - 1) {{ direcao = -1; }} else if (p === 0) {{ direcao = 1; }}
                 p += direcao;
                 timerAnimacaoCorte = setTimeout(passo, DURACAO_PASSO_ANIMACAO);
@@ -1331,26 +1354,36 @@ def main():
         var estilo = document.createElement('style');
         estilo.textContent =
             ':root{{--barra-bg:{MARCA_ROXO_ESCURO};--barra-txt:{MARCA_CINZA_CLARO};--barra-btn:{MARCA_NAVY};--ac:{MARCA_ROXO}}}' +
-            '#barra-ferramentas{{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:8px 70px 8px 14px;' +
+            '#barra-ferramentas{{padding:6px 14px 2px;' +
             'background:var(--barra-bg);color:var(--barra-txt);border-bottom:2px solid var(--ac);font-family:{MARCA_FONTE};font-size:12px}}' +
+            // so as 2 primeiras linhas reservam o espaco dos botoes fixos de idioma/Hub/"?" e do logo (as demais usam a largura toda)
+            '#barra-ferramentas .fila{{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin-bottom:4px}}' +
+            '#barra-ferramentas .fila.reserva{{padding-right:232px}}' +
             '#barra-ferramentas h1{{font-size:15px;margin:0 8px 0 0}}#barra-ferramentas h1 b{{color:var(--ac)}}' +
             '#barra-ferramentas .grupo{{display:flex;gap:5px;align-items:center}}' +
             '#barra-ferramentas label{{opacity:.7;text-transform:uppercase;font-size:10px;letter-spacing:.06em}}' +
             '#barra-ferramentas button,#barra-ferramentas select{{background:var(--barra-btn);color:var(--barra-txt);' +
-            'border:1px solid var(--ac);border-radius:5px;padding:4px 9px;font:inherit;cursor:pointer}}' +
-            '#barra-ferramentas button.ativo{{background:var(--ac);color:{MARCA_NAVY}}}';
+            'border:1px solid var(--ac);border-radius:5px;padding:4px 10px;min-height:28px;min-width:28px;font:inherit;cursor:pointer}}' +
+            '#barra-ferramentas button.ativo{{background:var(--ac);color:{MARCA_NAVY}}}' +
+            // UX (Fitts): alvo de pelo menos 28 px tambem na barra de ferramentas do Plotly (modebar)
+            '.js-plotly-plot .plotly .modebar-btn{{font-size:20px !important;height:28px !important;width:28px !important;padding:4px !important;box-sizing:border-box !important}}' +
+            // puxador dos controles deslizantes: 20 px -> 28 px, recentrado (o Plotly posiciona pelo canto superior esquerdo do retangulo)
+            '.js-plotly-plot .slider-grip-rect{{width:28px;height:28px;rx:14px;ry:14px;translate:-4px -4px}}';
         document.head.appendChild(estilo);
         var barra = document.createElement('div');
         barra.id = 'barra-ferramentas';
         function el(tag, props) {{ var e = document.createElement(tag); Object.assign(e, props || {{}}); return e; }}
+        var filaAtual = null;
+        function novaFila(reservar) {{ filaAtual = el('div', {{className: 'fila' + (reservar ? ' reserva' : '')}}); barra.appendChild(filaAtual); return filaAtual; }}
         function grupo(rotulo, itens) {{
             var g = el('div', {{className: 'grupo'}});
             g.appendChild(el('label', {{textContent: rotulo}}));
             itens.forEach(function(i) {{ g.appendChild(i); }});
-            barra.appendChild(g); return g;
+            filaAtual.appendChild(g); return g;
         }}
         function botao(texto, aoClicar) {{ var b = el('button', {{textContent: texto}}); b.onclick = aoClicar; return b; }}
-        barra.appendChild(el('h1', {{innerHTML: '<b>Modelo 3D</b> — Taió Plumbing System'}}));
+        novaFila(true);   // linha 1: titulo + corte
+        filaAtual.appendChild(el('h1', {{innerHTML: '<b>Modelo 3D</b> — Taió Plumbing System'}}));
 
         var botoesEixo = ['Leste → Oeste', 'Oeste → Leste', 'Norte → Sul', 'Sul → Norte'].map(function(txt, i) {{
             return botao(txt, function() {{ irParaEixo(i); sincronizarBarra(); }});
@@ -1359,14 +1392,17 @@ def main():
         grupo('Corte', botoesEixo.concat([btnCorte]));
 
         var nomesCor = ['Hipsometria', 'Geologia', 'Satélite'];
+        var corAtual = 0;
+        function irParaCor(i) {{
+            corAtual = i;
+            var a = gd.layout.updatemenus[3].buttons[i].args;
+            Plotly.restyle(gd, a[0], a[1]);
+        }}
         var botoesCor = nomesCor.map(function(txt, i) {{
-            return botao(txt, function() {{
-                var a = gd.layout.updatemenus[3].buttons[i].args;
-                Plotly.restyle(gd, a[0], a[1]);
-                botoesCor.forEach(function(b, k) {{ b.classList.toggle('ativo', k === i); }});
-            }});
+            return botao(txt, function() {{ irParaCor(i); sincronizarBarra(); }});
         }});
         botoesCor[0].classList.add('ativo');
+        novaFila(true);   // linha 2: cor + camadas
         grupo('Cor', botoesCor);
 
         var btnSolido = botao('Sólido', function() {{ alternarSolido(); sincronizarBarra(); }});
@@ -1378,34 +1414,88 @@ def main():
                           ['Falha de campo', ['Falha de campo', 'Falha de campo (rumo)']],
                           ['Lineam. (+)', ['Lineamento positivo']], ['Lineam. (−)', ['Lineamento negativo']]];
         var estadoEst = GRUPOS_EST.map(function() {{ return false; }});
+        function alternarEstrutura(i) {{
+            estadoEst[i] = !estadoEst[i];
+            var ids = []; gd.data.forEach(function(tr, k) {{ if (GRUPOS_EST[i][1].indexOf(tr.name) >= 0) ids.push(k); }});
+            ligarCurvas(ids, estadoEst[i]);
+        }}
         var btnsEst = GRUPOS_EST.map(function(g, i) {{
-            return botao(g[0], function() {{
-                estadoEst[i] = !estadoEst[i];
-                var ids = []; gd.data.forEach(function(tr, k) {{ if (g[1].indexOf(tr.name) >= 0) ids.push(k); }});
-                if (ids.length) Plotly.restyle(gd, {{visible: estadoEst[i]}}, ids);
-                sincronizarBarra();
-            }});
+            return botao(g[0], function() {{ alternarEstrutura(i); sincronizarBarra(); }});
         }});
         grupo('Camadas', [btnTopo, btnSolido, btnCampo, btnGeoq]);
+        novaFila(false);  // linha 3 (largura toda): estruturas + vista
         grupo('Estruturas', btnsEst);
 
-        var selExag = el('select', {{title: 'Exagero vertical'}});
+        var selExag = el('select', {{title: 'Exagero vertical', 'aria-label': 'Exagero vertical'}});
         [['1', '1×'], ['2', '2×'], ['3', '3× (padrão)'], ['5', '5×'], ['8', '8×']].forEach(function(o) {{
             selExag.appendChild(el('option', {{value: o[0], textContent: o[1], selected: o[0] === '3'}}));
         }});
         var ASPECTO_BASE = JSON.parse(JSON.stringify(gd.layout.scene.aspectratio));
         selExag.onchange = function() {{
             Plotly.relayout(gd, {{'scene.aspectratio': {{x: ASPECTO_BASE.x, y: ASPECTO_BASE.y, z: ASPECTO_BASE.z * parseFloat(selExag.value) / {EXAGERO_Z}}}}});
+            lembrar();
         }};
         var btnGiro = botao('Girar', function() {{ alternarGiro(); sincronizarBarra(); }});
-        grupo('Vista', [btnGiro, selExag]);
+        // UX (Hick, Jakob): atalhos de camera, com os mesmos nomes e valores do Panorama 3D; usar um deles para o giro
+        var CAMERAS = [['Oblíqua', 1.25, 1.25, 1.25], ['Planta', 0, -0.01, 1.5], ['Perfil O→L', 0, -1.3, 0.2], ['Perfil S→N', -1.3, 0, 0.2]];
+        var botoesCamera = CAMERAS.map(function(c) {{
+            return botao(c[0], function() {{
+                if (girando) pararGiro();
+                Plotly.relayout(gd, {{'scene.camera.eye': {{x: c[1], y: c[2], z: c[3]}}, 'scene.camera.up': {{x: 0, y: 0, z: 1}}}});
+                sincronizarBarra();
+            }});
+        }});
+        grupo('Vista', botoesCamera.concat([btnGiro]));
+        novaFila(false);  // linha 4: exagero, tema e "restaurar padrao"
+        grupo('Exagero vertical', [selExag]);
 
-        var btnEscuro = botao('Escuro', function() {{ aplicarTema('escuro'); btnEscuro.classList.add('ativo'); btnClaro.classList.remove('ativo'); }});
-        var btnClaro = botao('Claro', function() {{ aplicarTema('claro'); btnClaro.classList.add('ativo'); btnEscuro.classList.remove('ativo'); }});
-        btnEscuro.classList.add('ativo');
+        var temaAtual = 'escuro';
+        function irParaTema(nome) {{ temaAtual = nome; aplicarTema(nome); }}
+        var btnEscuro = botao('Escuro', function() {{ irParaTema('escuro'); sincronizarBarra(); }});
+        var btnClaro = botao('Claro', function() {{ irParaTema('claro'); sincronizarBarra(); }});
         grupo('Tema', [btnEscuro, btnClaro]);
 
+        // ---- UX (Tesler): lembra a configuracao entre visitas; contador do que difere do padrao ----
+        // Nao guarda corte nem giro: a pagina sempre abre com os dois desligados (decisao de projeto, ver comentario do final).
+        var CHAVE_CFG = 'tps_cfg_modelo3d_v1', ARM = null, restaurando = false;
+        try {{ ARM = window.localStorage; }} catch (e) {{ ARM = null; }}
+        function estadoAtual() {{
+            var e = {{cor: corAtual, topografia: topografiaAtiva, solido: solidoAtivo, campo: pontosCampoAtivos, geoquimica: geoquimicaAtiva,
+                     est: {{}}, exag: selExag.value, tema: temaAtual}};
+            estadoEst.forEach(function(v, i) {{ e.est['e' + i] = v; }});
+            return e;
+        }}
+        var PADRAO_CFG = estadoAtual();
+        var VALIDOS_CFG = {{'cor': [0, 1, 2], 'exag': ['1', '2', '3', '5', '8'], 'tema': ['escuro', 'claro']}};
+        function aplicarEstado(e) {{
+            restaurando = true;
+            if (e.cor !== corAtual) irParaCor(e.cor);
+            if (e.topografia !== topografiaAtiva) alternarTopografia();
+            if (e.solido !== solidoAtivo) alternarSolido();
+            if (e.campo !== pontosCampoAtivos) alternarPontosCampo();
+            if (e.geoquimica !== geoquimicaAtiva) alternarGeoquimica();
+            estadoEst.forEach(function(v, i) {{ if (e.est['e' + i] !== v) alternarEstrutura(i); }});
+            if (e.exag !== selExag.value) {{ selExag.value = e.exag; selExag.onchange(); }}
+            if (e.tema !== temaAtual) irParaTema(e.tema);
+            restaurando = false;
+            sincronizarBarra();
+        }}
+        var grpCfg = el('div', {{className: 'grupo'}});
+        var btnRestaurar = el('button', {{title: 'Volta cor, camadas, estruturas, exagero e tema ao padrão'}});
+        btnRestaurar.onclick = function() {{ aplicarEstado(JSON.parse(JSON.stringify(PADRAO_CFG))); }};
+        grpCfg.appendChild(btnRestaurar); grpCfg.style.display = 'none'; filaAtual.appendChild(grpCfg);
+        function lembrar() {{
+            if (restaurando) return;
+            var n = UX.contarAlterados(estadoAtual(), PADRAO_CFG);
+            grpCfg.style.display = n ? '' : 'none';
+            btnRestaurar.textContent = 'Restaurar padrão (' + n + ')';
+            if (!ARM) return;
+            if (n) UX.gravarConfig(ARM, CHAVE_CFG, estadoAtual()); else try {{ ARM.removeItem(CHAVE_CFG); }} catch (e) {{ /* sem acesso */ }}
+        }}
+
         function sincronizarBarra() {{
+            botoesCor.forEach(function(b, k) {{ b.classList.toggle('ativo', k === corAtual); }});
+            btnEscuro.classList.toggle('ativo', temaAtual === 'escuro'); btnClaro.classList.toggle('ativo', temaAtual === 'claro');
             botoesEixo.forEach(function(b, i) {{ b.classList.toggle('ativo', i === eixoAtual); }});
             btnCorte.classList.toggle('ativo', animandoCorte);
             btnGiro.classList.toggle('ativo', girando);
@@ -1414,23 +1504,53 @@ def main():
             btnCampo.classList.toggle('ativo', pontosCampoAtivos);
             btnGeoq.classList.toggle('ativo', geoquimicaAtiva);
             btnsEst.forEach(function(b, i) {{ b.classList.toggle('ativo', estadoEst[i]); }});
+            lembrar();
         }}
 
         gd.parentNode.insertBefore(barra, gd);
         function ajustarTamanho() {{
             gd.style.height = Math.max(400, window.innerHeight - barra.offsetHeight) + 'px';
-            Plotly.relayout(gd, {{height: Math.max(400, window.innerHeight - barra.offsetHeight), width: window.innerWidth}});
+            // clientWidth (e nao innerWidth): se aparecer barra de rolagem vertical, o grafico nao passa da largura util
+            // e nao cria rolagem horizontal; o ResizeObserver da barra refaz a conta quando a rolagem some
+            Plotly.relayout(gd, {{height: Math.max(400, window.innerHeight - barra.offsetHeight), width: document.documentElement.clientWidth}});
         }}
         window.addEventListener('resize', ajustarTamanho);
         ajustarTamanho();
+        // a barra pode mudar de altura depois (CSS do idioma/Hub chega depois, troca PT/EN muda o texto): refaz a altura do 3D
+        if (window.ResizeObserver) {{ new ResizeObserver(function() {{ ajustarTamanho(); }}).observe(barra); }}
 
         // inicio sempre com corte e giro DESLIGADOS: modelo inteiro (ultimo passo do corte) e slider sincronizado
         irParaEixo(0);
         sincronizarBarra();
+        aplicarEstado(UX.lerConfig(ARM, CHAVE_CFG, PADRAO_CFG, VALIDOS_CFG));
+
+        // ---- UX (Fitts, Miller): legenda propria, linhas de 28 px, recolhivel; no lugar da legenda do Plotly (19 px por item) ----
+        try {{
+            var entradasLeg = UX.entradasLegenda(gd.data);
+            var legenda = UXLegenda.montar({{
+                entradas: entradasLeg, pai: document.body, observar: barra, aberta: window.innerHeight >= 720,
+                topo: function() {{ return barra.offsetHeight; }},
+                existe: function(e) {{ return e.indices.some(function(i) {{ return gd.data[i].visible !== false; }}); }},
+                oculta: function(e) {{ return e.indices.every(function(i) {{ return ocultasLeg.indexOf(i) >= 0; }}); }},
+                alternar: function(e) {{
+                    var oculta = e.indices.every(function(i) {{ return ocultasLeg.indexOf(i) >= 0; }});
+                    ocultasLeg = ocultasLeg.filter(function(i) {{ return e.indices.indexOf(i) < 0; }});
+                    if (!oculta) ocultasLeg = ocultasLeg.concat(e.indices);
+                    var l = UX.novoLote();
+                    l.restyle({{visible: e.indices.map(function(i) {{
+                        return gd.data[i].visible === false ? false : (ocultasLeg.indexOf(i) >= 0 ? 'legendonly' : true); }})}}, e.indices);
+                    UX.aplicarLote(Plotly, gd, l);
+                }},
+            }});
+            Plotly.relayout(gd, {{showlegend: false}});   // so esconde a do Plotly depois que a nossa existe (senao fica sem legenda)
+        }} catch (erro) {{ if (window.console) console.warn('legenda propria indisponivel, mantida a do Plotly:', erro); }}
+        var aviso = document.getElementById('tps-carregando'); if (aviso) aviso.remove();   // aviso de carregamento (ver abaixo)
     }})();
     """
 
-    fig.write_html(str(OUT_HTML), include_plotlyjs="inline", full_html=True, post_script=post_script,
+    # auto_play=False: o write_html tocava os quadros do corte sozinho ao abrir e a animacao era interrompida logo depois
+    # por irParaEixo(0) (a pagina sempre abre sem corte) -- essa interrupcao era o "Uncaught (in promise) undefined" do console.
+    fig.write_html(str(OUT_HTML), include_plotlyjs="inline", full_html=True, post_script=post_script, auto_play=False,
                    default_height="100%", default_width="100%", config={"responsive": True, "displaylogo": False})
     favicon_tags = (
         '<link rel="icon" type="image/png" href="assets/favicon.png?v=2">'
@@ -1438,11 +1558,23 @@ def main():
         '<link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2">'
     )
     html_txt = OUT_HTML.read_text(encoding="utf-8")
+    # UX (Doherty): arquivo de ~92 MB; o aviso e a primeira coisa do body, antes do script gigante, e sai quando o modelo esta pronto
+    aviso_carregando = (
+        '<div id="tps-carregando" role="status" style="position:fixed;inset:0;z-index:99999;display:flex;align-items:center;'
+        'justify-content:center;background:#071729;color:#E8EAF0;font:14px system-ui,sans-serif;text-align:center"><div>'
+        '<div style="font-size:18px;font-weight:600;margin-bottom:6px">Carregando o modelo 3D…</div>'
+        '<div style="opacity:.7">Arquivo grande (≈90 MB): pode levar alguns segundos.</div></div></div>'
+        "<script>(function(){try{if(/[?&]lang=en/.test(location.search)||localStorage.getItem('tps_lang')==='en'){"
+        "var d=document.getElementById('tps-carregando').firstChild;d.firstChild.textContent='Loading the 3D model…';"
+        "d.lastChild.textContent='Large file (≈90 MB): it may take a few seconds.';}}catch(e){}})();</script>"
+    )
+    html_txt = html_txt.replace("<body>", "<body>" + aviso_carregando, 1)
     html_txt = html_txt.replace('<head><meta charset="utf-8" /></head>', f'<head><meta charset="utf-8" />{favicon_tags}<title>Modelo 3D — Taió Plumbing System</title></head>', 1)
     OUT_HTML.write_text(html_txt, encoding="utf-8")
     sys.path.insert(0, str(Path(__file__).parent)) if 'sys' in globals() else __import__('sys').path.insert(0, str(Path(__file__).parent))
     import tps_i18n  # botao de idioma (PT/EN) e volta ao hub
-    tps_i18n.injetar(OUT_HTML)
+    # UX (Fitts): a barra reserva o espaco dos botoes fixos de idioma/Hub/"?" e do logo, senao eles cobrem "Animar corte"
+    tps_i18n.injetar(OUT_HTML, css="#tps-i18n-box button{min-height:28px;min-width:28px}")
     print(f"\nSalvo em: {OUT_HTML}")
 
 
