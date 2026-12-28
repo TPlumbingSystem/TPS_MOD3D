@@ -471,3 +471,21 @@ DICT.update({
     'Três blocos 3D de detalhe — Bela Vista, Pechincha e Domínio norte — com relevo real, empilhamento sedimentar, soleiras, diques, lineamentos, pontos de campo e poços, mais os cubos geológicos sobre o relevo do drone. O Horst e o Domínio sul ficam em página própria.': 'Three 3D detail blocks — Bela Vista, Pechincha and North domain — with real relief, sedimentary stacking, sills, dikes, lineaments, field points and wells, plus the geological cubes over the drone relief. The Horst and the South domain are on their own page.',
     'Painel com dados geoquímicos do sistema intrusivo de Taió, com visualizações para exploração dos elementos e relações geoquímicas, áreas e volumes dos corpos intrusivos, estereograma e rosetas de direção das estruturas.': 'Panel with geochemical data of the Taió intrusive system, with views to explore elements and geochemical relations, areas and volumes of the intrusive bodies, and a stereogram and direction rosettes of the structures.',
 })
+
+DICT.update({
+    "Modelo geológico": "Geological model", "Espessura variável": "Variable thickness", "Membros": "Members", "Rejeito das falhas": "Fault throw",
+    "0 (sem deslocar)": "0 (no offset)",
+    "Espessura das unidades varia de um lado a outro (tendência medida nos poços + variação local hipotética)": "Unit thickness varies laterally (trend measured in wells + hypothetical local variation)",
+    "Contatos internos do Rio Bonito (3 membros) e do Irati (2)": "Internal contacts of the Rio Bonito (3 members) and Irati (2)",
+    "Deslocamento vertical HIPOTÉTICO das falhas da CPRM — não há rejeito medido": "HYPOTHETICAL vertical offset of the CPRM faults — no throw has been measured",
+    "Inverter o lado abatido das falhas (a polaridade é hipótese)": "Flip the down-thrown side of the faults (polarity is a hypothesis)",
+})
+
+DICT.update({
+    "Papéis (hipótese)": "Roles (hypothesis)",
+    "Hipótese conceitual do sistema petrolífero da Bacia do Paraná: Irati gerador, Rio Bonito reservatório, folhelhos e soleiras como selo. Não é dado de Taió.": "Conceptual hypothesis of the Paraná Basin petroleum system: Irati as source rock, Rio Bonito as reservoir, shales and sills as seal. Not Taió data.",
+})
+
+DICT.update({
+    "Mergulho, variação lateral de espessura e deslocamento das falhas vêm do modelo de camadas do projeto (rejeito hipotético); espessuras e profundidades seguem esquemáticas.": "Dip, lateral thickness variation and fault offset come from the project's layer model (hypothetical throw); thicknesses and depths remain schematic.",
+})
