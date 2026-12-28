@@ -1129,6 +1129,7 @@ def main():
         ];
         var INDICES_SOLIDO = {indices_solido};
         var eixoAtual = 0;
+        var invCorte = false;  // 'Inverter lado': usa o eixo espelhado (xinv/yinv)
         var gd = document.getElementsByClassName('plotly-graph-div')[0];
 
         function stepsParaEixo(e) {{
@@ -1152,16 +1153,18 @@ def main():
             return p;
         }}
 
-        function irParaEixo(e) {{
+        function irParaEixo(e, pos) {{
             eixoAtual = e;
-            var posFinal = N_CORTE - 1;  // sem corte ao trocar de eixo
+            invCorte = (e % 2 === 1);
+            var p = (pos === undefined) ? N_CORTE - 1 : pos;  // sem pos: sem corte
             Plotly.relayout(gd, {{
                 'sliders[1].steps': stepsParaEixo(e),
-                'sliders[1].active': posFinal,
+                'sliders[1].active': p,
                 'sliders[1].currentvalue.prefix': EIXOS[e].prefixo,
             }});
-            animarPara(EIXOS[e].nome + '_' + posFinal);
+            animarPara(EIXOS[e].nome + '_' + p);
         }}
+        function corteLigado() {{ return gd.layout.sliders[1].active !== N_CORTE - 1; }}
 
         // "Solido": forca opacidade 1.0 na topografia + camadas (que normalmente
         // ficam <1 pra dar transparencia) -- ajuda a ver o contato entre
@@ -1457,11 +1460,23 @@ def main():
         novaFila(true);   // linha 1: titulo + corte
         filaAtual.appendChild(el('h1', {{innerHTML: '<b>Modelo 3D</b> — Taió Plumbing System'}}));
 
-        var botoesEixo = ['Leste → Oeste', 'Oeste → Leste', 'Norte → Sul', 'Sul → Norte'].map(function(txt, i) {{
-            return botao(txt, function() {{ irParaEixo(i); sincronizarBarra(); }});
+        // Corte no mesmo vocabulario das outras telas: Sem corte / Leste-Oeste (X) / Norte-Sul (Y) + Inverter lado.
+        var meio = Math.floor(N_CORTE / 2);
+        var btnSemCorte = botao('Sem corte', function() {{
+            if (animandoCorte) {{ pararAnimacaoCorte(); atualizarLabelBotao(7, 'Corte: OFF', 0); }} else {{ irParaEixo(eixoAtual); }}
+            sincronizarBarra();
+        }});
+        var btnCorteX = botao('Leste–Oeste (X)', function() {{ irParaEixo(invCorte ? 1 : 0, meio); sincronizarBarra(); }});
+        var btnCorteY = botao('Norte–Sul (Y)', function() {{ irParaEixo(invCorte ? 3 : 2, meio); sincronizarBarra(); }});
+        var btnInverter = botao('Inverter lado', function() {{
+            var par = (eixoAtual >= 2) ? 2 : 0;
+            irParaEixo(par + (invCorte ? 0 : 1), gd.layout.sliders[1].active);
+            sincronizarBarra();
         }});
         var btnCorte = botao('Animar corte', function() {{ alternarAnimacao(); sincronizarBarra(); }});
+        var botoesEixo = [btnSemCorte, btnCorteX, btnCorteY, btnInverter];
         grupo('Corte', botoesEixo.concat([btnCorte]), 'corte');
+        gd.on('plotly_sliderchange', function() {{ setTimeout(sincronizarBarra, 0); }});
 
         var nomesCor = ['Hipsometria', 'Geologia', 'Satélite'];
         var corAtual = 0;
@@ -1568,7 +1583,9 @@ def main():
         function sincronizarBarra() {{
             botoesCor.forEach(function(b, k) {{ b.classList.toggle('ativo', k === corAtual); }});
             btnEscuro.classList.toggle('ativo', temaAtual === 'escuro'); btnClaro.classList.toggle('ativo', temaAtual === 'claro');
-            botoesEixo.forEach(function(b, i) {{ b.classList.toggle('ativo', i === eixoAtual); }});
+            var cl = corteLigado();
+            btnSemCorte.classList.toggle('ativo', !cl); btnCorteX.classList.toggle('ativo', cl && eixoAtual < 2);
+            btnCorteY.classList.toggle('ativo', cl && eixoAtual >= 2); btnInverter.classList.toggle('ativo', invCorte);
             btnCorte.classList.toggle('ativo', animandoCorte);
             btnGiro.classList.toggle('ativo', girando);
             btnSolido.classList.toggle('ativo', solidoAtivo);
