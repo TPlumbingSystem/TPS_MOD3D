@@ -14,6 +14,7 @@ Gera:
     visualizacao_web/viewer_3d_taio.html
 """
 import base64
+import json
 from pathlib import Path
 
 import geopandas as gpd
@@ -1111,6 +1112,9 @@ def main():
 
     ux_js = (Path(__file__).parent / "ux_logica.js").read_text(encoding="utf-8")
     ux_js += "\n" + (Path(__file__).parent / "ux_legenda.js").read_text(encoding="utf-8")
+    ux_cores = (Path(__file__).parent / "ux_cores.css").read_text(encoding="utf-8")
+    ux_cores = ux_cores.replace(".grupo[class", "#barra-ferramentas .grupo[class").replace(".grupo.c-link", "#barra-ferramentas .grupo.c-link")
+    UX_CORES_JS = json.dumps(ux_cores)
     post_script = f"""
     {marca_html}
     {ux_js}
@@ -1436,15 +1440,15 @@ def main():
             // UX (Fitts): alvo de pelo menos 28 px tambem na barra de ferramentas do Plotly (modebar)
             '.js-plotly-plot .plotly .modebar-btn{{font-size:20px !important;height:28px !important;width:28px !important;padding:4px !important;box-sizing:border-box !important}}' +
             // puxador dos controles deslizantes: 20 px -> 28 px, recentrado (o Plotly posiciona pelo canto superior esquerdo do retangulo)
-            '.js-plotly-plot .slider-grip-rect{{width:28px;height:28px;rx:14px;ry:14px;translate:-4px -4px}}';
+            '.js-plotly-plot .slider-grip-rect{{width:28px;height:28px;rx:14px;ry:14px;translate:-4px -4px}}' + {UX_CORES_JS};
         document.head.appendChild(estilo);
         var barra = document.createElement('div');
         barra.id = 'barra-ferramentas';
         function el(tag, props) {{ var e = document.createElement(tag); Object.assign(e, props || {{}}); return e; }}
         var filaAtual = null;
         function novaFila(reservar) {{ filaAtual = el('div', {{className: 'fila' + (reservar ? ' reserva' : '')}}); barra.appendChild(filaAtual); return filaAtual; }}
-        function grupo(rotulo, itens) {{
-            var g = el('div', {{className: 'grupo'}});
+        function grupo(rotulo, itens, cat) {{
+            var g = el('div', {{className: 'grupo' + (cat ? ' c-' + cat : '')}});
             g.appendChild(el('label', {{textContent: rotulo}}));
             itens.forEach(function(i) {{ g.appendChild(i); }});
             filaAtual.appendChild(g); return g;
@@ -1457,7 +1461,7 @@ def main():
             return botao(txt, function() {{ irParaEixo(i); sincronizarBarra(); }});
         }});
         var btnCorte = botao('Animar corte', function() {{ alternarAnimacao(); sincronizarBarra(); }});
-        grupo('Corte', botoesEixo.concat([btnCorte]));
+        grupo('Corte', botoesEixo.concat([btnCorte]), 'corte');
 
         var nomesCor = ['Hipsometria', 'Geologia', 'Satélite'];
         var corAtual = 0;
@@ -1471,7 +1475,7 @@ def main():
         }});
         botoesCor[0].classList.add('ativo');
         novaFila(true);   // linha 2: cor + camadas
-        grupo('Cor', botoesCor);
+        grupo('Fundo', botoesCor, 'fundo');
 
         var btnSolido = botao('Sólido', function() {{ alternarSolido(); sincronizarBarra(); }});
         var btnTopo = botao('Topografia', function() {{ alternarTopografia(); sincronizarBarra(); }});
@@ -1490,9 +1494,9 @@ def main():
         var btnsEst = GRUPOS_EST.map(function(g, i) {{
             return botao(g[0], function() {{ alternarEstrutura(i); sincronizarBarra(); }});
         }});
-        grupo('Camadas', [btnTopo, btnSolido, btnCampo, btnGeoq]);
+        grupo('Camadas', [btnTopo, btnSolido, btnCampo, btnGeoq], 'camadas');
         novaFila(false);  // linha 3 (largura toda): estruturas + vista
-        grupo('Estruturas', btnsEst);
+        grupo('Estruturas', btnsEst, 'camadas');
 
         var selExag = el('select', {{title: 'Exagero vertical', 'aria-label': 'Exagero vertical'}});
         [['1', '1×'], ['2', '2×'], ['3', '3× (padrão)'], ['5', '5×'], ['8', '8×']].forEach(function(o) {{
@@ -1513,15 +1517,15 @@ def main():
                 sincronizarBarra();
             }});
         }});
-        grupo('Vista', botoesCamera.concat([btnGiro]));
+        grupo('Câmera', botoesCamera.concat([btnGiro]), 'camera');
         novaFila(false);  // linha 4: exagero, tema e "restaurar padrao"
-        grupo('Exagero vertical', [selExag]);
+        grupo('Exagero vertical', [selExag], 'fundo');
 
         var temaAtual = 'escuro';
         function irParaTema(nome) {{ temaAtual = nome; aplicarTema(nome); }}
         var btnEscuro = botao('Escuro', function() {{ irParaTema('escuro'); sincronizarBarra(); }});
         var btnClaro = botao('Claro', function() {{ irParaTema('claro'); sincronizarBarra(); }});
-        grupo('Tema', [btnEscuro, btnClaro]);
+        grupo('Tema', [btnEscuro, btnClaro], 'fundo');
 
         // ---- UX (Tesler): lembra a configuracao entre visitas; contador do que difere do padrao ----
         // Nao guarda corte nem giro: a pagina sempre abre com os dois desligados (decisao de projeto, ver comentario do final).
