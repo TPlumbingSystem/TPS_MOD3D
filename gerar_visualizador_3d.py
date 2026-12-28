@@ -80,6 +80,7 @@ RESOLUCAO_GRID_TOPO = 63  # pontos por eixo, so para o render (nao afeta o GemPy
 # pra 110 quando a ferramenta de corte (frames por posicao) fez o HTML passar de 400MB
 import sys as _sys_itx; _sys_itx.path.insert(0, str(Path(__file__).parent))
 import intrusivas as itx  # classes das intrusivas (corpo + Alto/Baixo-Ti)
+import modelo_camadas as MC  # espessura variavel + rejeito das falhas (mesmo modelo da Secao 2D livre; ver o docstring do modulo)
 EXAGERO_Z = 3.0  # fator de exagero vertical (relevo real e sutil frente a area horizontal)
 BASE_Z_ABSOLUTA = -600.0  # piso do "cubao" -- mesma cota usada em ../scripts/06_gerar_solidos_estilizados_cubao.py
 COR_SILL, COR_DIQUE = "#49B18C", "#AFEC7C"  # paleta do mapa geologico (soleira teal, dique verde claro)
@@ -150,30 +151,41 @@ TREND_X0, TREND_Y0 = 592300.0, 7015058.8
 Z_REF_TILT = 1053.5  # ancora o plano em boundary(prof=350) = 703.5 (media real do contato)
 
 
+DADOS_MC = MC.carregar(Path(__file__).parent / "modelo_camadas_dados.json")
+FALTAS_MC = MC.agrupar_faltas(DADOS_MC)
+REJEITO_3D = DADOS_MC["par"]["rejeito_padrao"]   # m -- rejeito HIPOTETICO das falhas da CPRM (nao existe rejeito medido)
+_CACHE_CONTATOS = {}
+
+
+def cota_contato(m, x, y, elevacao_fn):
+    """Cota (Z) do contato m num ponto: plano regional + espessura variavel + rejeito das falhas, limitada pelo relevo
+    (modelo_camadas.contatos -- o mesmo calculo da Secao 2D livre). m = 0 relevo ... 5 base do Rio Bonito."""
+    chave = (m, float(x), float(y))
+    v = _CACHE_CONTATOS.get(chave)
+    if v is None:
+        z = float(elevacao_fn(x, y))
+        tilt = Z_REF_TILT + TREND_A * (x - TREND_X0) + TREND_B * (y - TREND_Y0)
+        v = float(MC.contatos(x, y, z, tilt, PROFUNDIDADE_CAMADAS, NOMES_CAMADAS, DADOS_MC, rej=REJEITO_3D, faltas=FALTAS_MC)[m])
+        _CACHE_CONTATOS[chave] = v
+    return v
+
+
 def elevacao_fundo_bloco(x, y, elevacao_fn):
-    """Cota (Z) do piso do bloco (base da ultima camada) num ponto: o mesmo plano de mergulho
-    usado em grid_contatos[-1], limitado pelo relevo. Os diques descem ate aqui e nao passam do bloco."""
-    plano = Z_REF_TILT + TREND_A * (x - TREND_X0) + TREND_B * (y - TREND_Y0) - PROFUNDIDADE_CAMADAS[-1]
-    return min(plano, elevacao_fn(x, y))
+    """Cota (Z) do piso do bloco (base da ultima camada) num ponto: o mesmo contato 5 de grid_contatos.
+    Os diques descem ate aqui e nao passam do bloco."""
+    return cota_contato(5, x, y, elevacao_fn)
 
 
 def elevacao_topo_irati(x, y, elevacao_fn):
     """Cota (Z) do topo da Irati (contato 2, a camada logo abaixo da Serra Alta): limite inferior das
-    soleiras, que ocupam a Serra Alta inteira e nao passam para a Irati. Mesmo plano de grid_contatos[2]."""
-    plano = Z_REF_TILT + TREND_A * (x - TREND_X0) + TREND_B * (y - TREND_Y0) - PROFUNDIDADE_CAMADAS[2]
-    return min(plano, elevacao_fn(x, y))
+    soleiras, que ocupam a Serra Alta inteira e nao passam para a Irati. Mesmo contato de grid_contatos[2]."""
+    return cota_contato(2, x, y, elevacao_fn)
 
 
 def elevacao_serra_alta(x, y, elevacao_fn):
-    """Cota (Z) do topo da formacao Serra Alta num ponto (x,y) -- mesmo plano
-    de mergulho regional + erosao contra o relevo real ja usado pra desenhar
-    a camada sedimentar (ver grid_contatos[1] em main()), so que avaliado
-    pontualmente em vez de numa grade. Usada como base "real" do sill
-    (construir_solido, base_fn) -- o sill ocupa o espaco entre a superficie
-    (topografia real, onde nao foi erodido) e o topo da Serra Alta, em vez de
-    uma espessura fixa arbitraria."""
-    plano = Z_REF_TILT + TREND_A * (x - TREND_X0) + TREND_B * (y - TREND_Y0) - PROFUNDIDADE_CAMADAS[1]
-    return min(plano, elevacao_fn(x, y))
+    """Cota (Z) do topo da formacao Serra Alta num ponto (x,y) -- mesmo contato 1 de grid_contatos, avaliado
+    pontualmente em vez de numa grade."""
+    return cota_contato(1, x, y, elevacao_fn)
 
 # deposito quaternario (aluviao de vale): usa a cota real do terreno como
 # proxy -- so aparece onde o relevo fica abaixo do limiar (~10% mais baixo
@@ -544,8 +556,9 @@ def main():
     # foi erodida, expondo a de baixo (por isso outras formacoes tambem
     # afloram em certas areas, nao so a Teresina).
     grid_tilt = Z_REF_TILT + TREND_A * (grid_x - TREND_X0) + TREND_B * (grid_y - TREND_Y0)
-    grid_contatos = [grid_z if m == 0 else np.minimum(grid_tilt - PROFUNDIDADE_CAMADAS[m], grid_z)
-                      for m in range(len(PROFUNDIDADE_CAMADAS))]
+    # (agora com espessura variavel + rejeito hipotetico das falhas: modelo_camadas.py; perto da superficie o contato segue o mapa)
+    grid_contatos = MC.contatos(grid_x, grid_y, grid_z, grid_tilt, PROFUNDIDADE_CAMADAS, NOMES_CAMADAS, DADOS_MC,
+                                rej=REJEITO_3D, faltas=FALTAS_MC)
 
     # topo do quaternario um pouco ACIMA do decalque geologico (OFFSET_DECAL_Z)
     # -- senao o decalque (desenhado por cima na hipotese antiga) tampava o

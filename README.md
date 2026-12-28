@@ -109,3 +109,13 @@ A **Caroline Müller**, pelos dados de laboratório do LABLAM/UFSC, produzidos c
 
 **Afonso Henrique de Jesus** — Mestrado em Geologia, Universidade Federal de Santa Catarina (UFSC).
 Projeto: *Architecture and Geochemical Evolution of the Taió Intrusive Plumbing System* (Taió, SC — Bacia do Paraná).
+
+## Camadas sedimentares: espessura variável e rejeito das falhas (dez/2026)
+
+As camadas deixaram de ser um pacote plano-paralelo. `modelo_camadas.py` (a cópia mestre fica em `sec2d/`, junto da Seção 2D livre, que usa o mesmo cálculo em JavaScript; os dois batem em 0,004 m) calcula os 6 contatos com:
+
+- **tendência de espessura MEDIDA nos poços ANP** (só o Rio Bonito entra: R² 0,82, engrossa para E–NE);
+- **variação local HIPOTÉTICA** (10 % da espessura, 6 % no Irati), que só cresce com a profundidade: perto da superfície o contato segue o mapa;
+- **rejeito HIPOTÉTICO das falhas da CPRM** (≥ 2 km; só 2 caem na janela do modelo): degrau com arrasto, máximo no meio da falha e zero nas pontas. Fixo em 10 m neste visualizador (`rejeito_padrao` em `modelo_camadas.py`); a Seção 2D livre deixa escolher de 0 a 40 m.
+
+Os dados vão em `modelo_camadas_dados.json` (gerado pela Seção 2D livre: `python modelo_camadas.py` em `sec2d/`). O piso das soleiras e dos diques usa os mesmos contatos. Os membros do Rio Bonito e do Irati (linhas na Seção 2D livre) ainda não entram no 3D. Nada disso altera as cores das unidades.
