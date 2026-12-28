@@ -116,3 +116,6 @@ As camadas deixaram de ser um pacote plano-paralelo. `modelo_camadas.py` (a cóp
 - **rejeito HIPOTÉTICO das falhas da CPRM** (≥ 2 km; só 2 caem na janela do modelo): degrau com arrasto, máximo no meio da falha e zero nas pontas. Fixo em 10 m neste visualizador (`rejeito_padrao` em `modelo_camadas.py`); a Seção 2D livre deixa escolher de 0 a 40 m.
 
 Os dados vão em `modelo_camadas_dados.json` (gerado pela Seção 2D livre: `python modelo_camadas.py` em `sec2d/`). O piso das soleiras e dos diques usa os mesmos contatos. Os membros do Rio Bonito e do Irati (linhas na Seção 2D livre) ainda não entram no 3D. Nada disso altera as cores das unidades.
+
+## Nota sobre precisão numérica (28/12/2026)
+As coordenadas das superfícies e dos corpos (x, y, z) são gravadas em **float32** para o arquivo caber com folga no limite do GitHub (93 MB → 58 MB). Em UTM o erro máximo medido numa amostra foi de ~0,25 m (em y; em x 0,03 m; em z < 0,001 m), muito abaixo da precisão dos dados de origem; as pontas dos quadros de corte também deixaram de repetir x/y quando idênticos aos da figura inicial. Os dados de origem não foram alterados.

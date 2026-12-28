@@ -924,6 +924,35 @@ def main():
                 trace_de_tipo(chave, estado[chave]) for chave in ORDEM_TRACES_RESTO
             ]
             frames.append(go.Frame(data=dados_frame, name=f"{modo}_{p}", traces=list(range(n_traces_total))))
+    # os quadros so precisam levar o que muda com o corte: x/y das superficies sao a mesma grade da figura inicial em todos os
+    # quadros (so o z muda). So saem do quadro se forem IGUAIS aos da figura (conferido aqui); o Plotly completa o resto.
+    import numpy as _np
+    def _igual(u, v):
+        try:
+            return u is not None and v is not None and _np.array_equal(_np.asarray(u, dtype=float), _np.asarray(v, dtype=float), equal_nan=True)
+        except Exception:
+            return False
+    n_xy_fora = n_xy_mantido = 0
+    for fr_ in frames:
+        for pos_, tr_ in zip(fr_.traces, fr_.data):
+            base_ = fig.data[pos_]
+            if tr_.type == "surface" and base_.type == "surface":
+                if _igual(tr_.x, base_.x) and _igual(tr_.y, base_.y):
+                    tr_.x = None; tr_.y = None; n_xy_fora += 1
+                else:
+                    n_xy_mantido += 1
+    print(f"Quadros do corte: x/y de {n_xy_fora} superficies fora dos quadros (iguais a figura inicial); {n_xy_mantido} mantidos (diferentes)")
+    # coordenadas em float32 (metade do tamanho do arquivo): em UTM o erro maximo e ~0,25 m (medido), muito abaixo da precisao dos dados
+    def _a32(tr_):
+        for atr_ in ("x", "y", "z"):
+            v_ = getattr(tr_, atr_, None)
+            if isinstance(v_, _np.ndarray) and v_.dtype == _np.float64:
+                setattr(tr_, atr_, v_.astype(_np.float32))
+    for tr_ in fig.data:
+        _a32(tr_)
+    for fr_ in frames:
+        for tr_ in fr_.data:
+            _a32(tr_)
     fig.frames = frames
 
     # zaxis com folga extra no topo (margem_seta_z) so pra caber a seta do norte, elevada
