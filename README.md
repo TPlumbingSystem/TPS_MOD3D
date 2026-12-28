@@ -26,11 +26,9 @@ depósito quaternário e os corpos intrusivos (soleiras e diques) em volume, com
 - **Geologia:** decalques vetoriais dos polígonos (6 unidades + quaternário + soleira + dique) drapeados no relevo.
 - **Corte:** cada posição é um estado pré-calculado (4 modos × 9 posições) que mantém a caixa e a escala fixas.
 
-## Modelo Plumbing System — `modelo_plumbing_system.html`
+## Modelo Plumbing System
 
-🔗 **Acesso:** <https://tplumbingsystem.github.io/TPS_MOD3D/modelo_plumbing_system.html>
-
-Segundo produto deste repositório: bloco 3D (three.js) com os grupos Alto-Ti e Baixo-Ti. A geometria em profundidade é **esquemática**, a ordem de corte (Alto-Ti corta Baixo-Ti) é **hipótese de trabalho, sem observação que a confirme**, e as texturas de rocha foram geradas por inteligência artificial. A geometria é feita no Blender; a figura não serve para medir espessuras nem profundidades. Precisa de internet para carregar a biblioteca.
+O modelo fotorealista do sistema intrusivo **saiu deste repositório** e agora tem o seu próprio: <https://github.com/Thubaraleii/modelo_plumbing_system> (página: <https://thubaraleii.github.io/modelo_plumbing_system/modelo_plumbing_system.html>).
 
 ## Idioma e navegação
 
@@ -59,7 +57,6 @@ Dependências Python: `geopandas`, `numpy`, `pandas`, `plotly`, `rasterio`, `sci
 
 ```
 viewer_3d_taio.html             produto gerado
-modelo_plumbing_system.html     Modelo Plumbing System
 gerar_visualizador_3d.py        gerador e biblioteca
 assets/                         logotipo e ícones
 ```

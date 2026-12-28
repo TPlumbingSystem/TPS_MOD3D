@@ -489,3 +489,45 @@ DICT.update({
 DICT.update({
     "Mergulho, variação lateral de espessura e deslocamento das falhas vêm do modelo de camadas do projeto (rejeito hipotético); espessuras e profundidades seguem esquemáticas.": "Dip, lateral thickness variation and fault offset come from the project's layer model (hypothetical throw); thicknesses and depths remain schematic.",
 })
+
+DICT.update({
+    "Seção regional": "Regional section",
+    "— Bacia do Paraná e poços de SC": "— Paraná Basin and SC wells",
+    "Mostrar": "Show",
+    "As duas": "Both",
+    "Bacia (esquema)": "Basin (sketch)",
+    "Poços de SC": "SC wells",
+    "Seção 2D livre ↗": "Free 2D section ↗",
+    "Seção regional ↗": "Regional section ↗",
+    "Abre a Seção 2D livre do Taió (escala de detalhe)": "Opens the Taió free 2D section (detail scale)",
+    "Seção regional: esquema da Bacia do Paraná e seção dos poços ANP de Santa Catarina": "Regional section: Paraná Basin sketch and ANP well section from Santa Catarina",
+})
+
+DICT.update({
+    "Panorama 3D do norte de Santa Catarina (Alto Vale, Serra, Itajaí e plataforma), com relevo e batimetria, lineamentos, poços ANP/SAG e a área de Taió — base para a reconstrução cinemática do Gondwana. Com o bloco da Bacia do Paraná (camadas dos poços ANP de SC) e a seção dos poços.": "3D panorama of northern Santa Catarina (Alto Vale, Serra, Itajaí and shelf), with relief and bathymetry, lineaments, ANP/SAG wells and the Taió area — basis for the kinematic reconstruction of Gondwana. With the Paraná Basin block (layers from the ANP wells of Santa Catarina) and the well section.",
+    "Modelo fotorealista do sistema intrusivo com dois grupos de magma (Alto-Ti e Baixo-Ti): topo com a cobertura geológica mapeada e, em profundidade, um modelo esquemático e interpretativo dos condutos (texturas geradas por IA, ilustrativas). A ordem de corte é uma hipótese de trabalho.": "Photorealistic model of the intrusive system with two magma groups (High-Ti and Low-Ti): mapped geological cover on top and, at depth, a schematic and interpretive model of the conduits (AI-generated textures, illustrative). The cutting order is a working hypothesis.",
+    "Paleomapa animado de onde estava Taió de 300 Ma até hoje, a partir de um modelo global de placas, com a correlação exploratória Paraná–Etendeka e o Modelo Evolutivo da região.": "Animated palaeomap of where Taió was from 300 Ma to today, from a global plate model, with the exploratory Paraná–Etendeka correlation and the Evolutionary Model of the region.",
+    "Modelo Evolutivo ↗": "Evolutionary Model ↗",
+    "Seção regional ↗": "Regional section ↗",
+    "Seção regional: esquema da Bacia do Paraná e poços ANP de Santa Catarina": "Regional section: Paraná Basin sketch and ANP wells from Santa Catarina",
+    "Recorte 3D dos furos ↗": "3D wells cutout ↗",
+    "Recorte 3D regional dos furos (relevo, poços e superfícies indicativas)": "Regional 3D wells cutout (relief, wells and indicative surfaces)",
+})
+
+DICT.update({
+    "Bloco": "Block",
+    "Camadas da bacia": "Basin layers",
+    "Abrir seção dos poços": "Open the well section",
+    "Mostra as camadas da Bacia do Paraná nas paredes do bloco (poços ANP; abaixo do fundo dos poços, só esquema)": "Shows the Paraná Basin layers on the block walls (ANP wells; below the well bottoms, sketch only)",
+    "Tira a metade sul do terreno e mostra a seção dos poços ANP de SC (cortina)": "Removes the southern half of the terrain and shows the ANP well section of SC (curtain)",
+    "Bloco da bacia: camadas dos 11 poços ANP de SC projetadas numa reta (azimute 106°) e estendidas na perpendicular a ela; entre poços é interpolação linear; abaixo do fundo dos poços, só esquema (Milani e Zalán, 1998); a leste dos poços, sem controle.": "Basin block: layers of the 11 ANP wells of SC projected onto a line (azimuth 106°) and extended perpendicular to it; between wells it is linear interpolation; below the well bottoms, sketch only (Milani and Zalán, 1998); east of the wells, no control.",
+    "Embasamento (poços)": "Basement (wells)",
+    "Sem controle (esquema de Milani e Zalán)": "No control (Milani and Zalán sketch)",
+    "Embasamento (esquema)": "Basement (sketch)",
+    "Fora do controle dos poços": "Outside well control",
+    "Grupo Paraná": "Paraná Group",
+    "Poços projetados na cortina": "Wells projected on the curtain",
+    "3D regional ↗": "Regional 3D ↗",
+    "3D regional: relevo, poços e o bloco da Bacia do Paraná (botão Abrir seção dos poços)": "Regional 3D: relief, wells and the Paraná Basin block (Open the well section button)",
+    "Com o bloco da Bacia do Paraná (camadas dos poços ANP de SC) e a seção dos poços.": "With the Paraná Basin block (layers from the ANP wells of SC) and the well section.",
+})

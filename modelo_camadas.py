@@ -186,3 +186,59 @@ if __name__ == "__main__":
     ARQ_DADOS.write_text(json.dumps(d, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     nf = len({e[5] for e in d["estruturas"] if e[4] == 0 and e[6] >= PAR["lmin"]})
     print(f"Salvo: {ARQ_DADOS} ({ARQ_DADOS.stat().st_size / 1e3:.0f} kB) · {len(d['estruturas'])} segmentos · {nf} falhas >= 2 km · pocos: {list(d['pocos'])}")
+
+
+# ------------------------------------------------------------------------------------------------------ utilitarios de grade
+# (usados pelos zooms, pelo dashboard e pelo regional: mesmo modelo, sem repetir a conta em cada produto)
+PLANO_REGIONAL = (1053.5, 0.01034, 592300.0, -0.00025, 7015058.8)   # Z_REF_TILT, TREND_A, TREND_X0, TREND_B, TREND_Y0
+PROF_PADRAO = [0.0, 350.0, 430.0, 485.0, 585.0, 854.0]
+NOMES_PADRAO = ["Teresina", "Serra Alta", "Irati", "Palermo", "Rio Bonito"]
+
+
+def plano(x, y):
+    z0, a, x0, b, y0 = PLANO_REGIONAL
+    return z0 + a * (np.asarray(x, float) - x0) + b * (np.asarray(y, float) - y0)
+
+
+def contatos_grade(x, y, z, dados=None, rej=None, flip=False, vari=True, faltas=None):
+    """Os 6 contatos (0 = relevo ... 5 = base do Rio Bonito) em qualquer grade/pontos, pelo mesmo modelo da secao 2D livre."""
+    dados = carregar() if dados is None else dados
+    faltas = agrupar_faltas(dados) if faltas is None else faltas
+    return list(contatos(x, y, z, plano(x, y), PROF_PADRAO, NOMES_PADRAO, dados, rej=rej, flip=flip, vari=vari, faltas=faltas))
+
+
+_CACHE_HMIN = {}
+
+
+def h_minimo_poligono(geom, elevacao_fn, passo=100.0):
+    """Menor cota do relevo RELATIVA AO PLANO regional (h = z - plano) dentro e no contorno de um poligono de soleira.
+    Soleira paralela ao acamamento: base da lamina = plano + h_min (espessura MINIMA para aflorar no poligono todo, NAO medida)."""
+    from shapely import contains_xy
+    chave = (geom.wkb, passo)
+    if chave in _CACHE_HMIN:
+        return _CACHE_HMIN[chave]
+    x0, y0, x1, y1 = geom.bounds
+    gx, gy = np.meshgrid(np.arange(x0, x1 + passo, passo), np.arange(y0, y1 + passo, passo))
+    dentro = contains_xy(geom, gx, gy)
+    partes = [geom] if geom.geom_type == "Polygon" else list(geom.geoms)
+    px = list(gx[dentro]) + [c[0] for p in partes for r in [p.exterior, *p.interiors] for c in r.coords]
+    py = list(gy[dentro]) + [c[1] for p in partes for r in [p.exterior, *p.interiors] for c in r.coords]
+    h = min(float(elevacao_fn(x, y)) - float(plano(x, y)) for x, y in zip(px, py))
+    _CACHE_HMIN[chave] = h
+    return h
+
+
+def base_soleira_pontos(x, y, geoms, elevacao_fn, c2, des, espessura_min=27.0, z=None):
+    """Base (cota) da lamina de soleira em pontos (x, y): para cada poligono em `geoms`, plano + h_min - des, nunca abaixo do topo do Irati (c2)
+    e com pelo menos `espessura_min` sob o relevo z. Fora de todos os poligonos devolve c2 (valor nao usado)."""
+    from shapely import contains_xy
+    x, y = np.asarray(x, float), np.asarray(y, float)
+    z = np.full(x.shape, np.inf) if z is None else np.asarray(z, float)
+    base = np.array(c2, float, copy=True)
+    for g in geoms:
+        for p in ([g] if g.geom_type == "Polygon" else list(g.geoms)):
+            m = contains_xy(p, x, y)
+            if m.any():
+                hm = h_minimo_poligono(p, elevacao_fn)
+                base = np.where(m, np.minimum(np.maximum(plano(x, y) + hm - des, c2), z - espessura_min), base)
+    return base
