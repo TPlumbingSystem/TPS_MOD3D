@@ -170,6 +170,35 @@ def cota_contato(m, x, y, elevacao_fn):
     return v
 
 
+_CACHE_HMIN = {}
+
+
+def h_minimo_poligono(geom, elevacao_fn, passo=100.0):
+    """Menor cota do relevo RELATIVA AO PLANO regional (h = z - plano) dentro e no contorno do poligono de uma soleira.
+    Uma soleira paralela ao acamamento precisa alcancar pelo menos esse nivel para aflorar em todo o poligono:
+    base da lamina = plano + h_min (espessura minima, NAO medida). Mesmo calculo da Secao 2D livre (gerar_secao_livre.h_minimo_poligonos)."""
+    chave = geom.wkb
+    if chave in _CACHE_HMIN:
+        return _CACHE_HMIN[chave]
+    from shapely import contains_xy
+    x0, y0, x1, y1 = geom.bounds
+    gx, gy = np.meshgrid(np.arange(x0, x1 + passo, passo), np.arange(y0, y1 + passo, passo))
+    dentro = contains_xy(geom, gx, gy)
+    partes = [geom] if geom.geom_type == "Polygon" else list(geom.geoms)
+    px = list(gx[dentro]) + [c[0] for p in partes for r in [p.exterior, *p.interiors] for c in r.coords]
+    py = list(gy[dentro]) + [c[1] for p in partes for r in [p.exterior, *p.interiors] for c in r.coords]
+    h = min(float(elevacao_fn(x, y)) - (Z_REF_TILT + TREND_A * (x - TREND_X0) + TREND_B * (y - TREND_Y0)) for x, y in zip(px, py))
+    _CACHE_HMIN[chave] = h
+    return h
+
+
+def base_lamina(h_min, x, y, elevacao_fn):
+    """Base da soleira (lamina paralela ao acamamento, deslocada pelas falhas), nunca abaixo do topo do Irati."""
+    plano = Z_REF_TILT + TREND_A * (x - TREND_X0) + TREND_B * (y - TREND_Y0)
+    des = float(MC.deslocamento(x, y, DADOS_MC, REJEITO_3D, faltas=FALTAS_MC))
+    return max(plano + h_min - des, cota_contato(2, x, y, elevacao_fn))
+
+
 def elevacao_fundo_bloco(x, y, elevacao_fn):
     """Cota (Z) do piso do bloco (base da ultima camada) num ponto: o mesmo contato 5 de grid_contatos.
     Os diques descem ate aqui e nao passam do bloco."""
@@ -223,6 +252,7 @@ CHAVES_GEO = [f"geo_{nome}" for nome in ORDEM_FORMACOES]
 ORDEM_TRACES_RESTO = (
     [chave for k in range(N_CAMADAS) for chave in (f"camada_{k}_parede", f"camada_{k}_fundo")]
     + ["quaternario_topo", "quaternario_fundo"] + itx.CHAVES + CHAVES_GEO + ["topografia_satelite"]
+    + ["membro_rb1", "membro_rb2", "membro_ir"]   # linhas dos membros do Rio Bonito (2 contatos) e do Irati (1), nas bordas/faces de corte
 )
 
 
@@ -404,7 +434,11 @@ def construir_corpo_cortado(gdf_corpo, elevacao_fn, eixo, valor_corte, bbox_ampl
 
     todos_v, todos_f = [], []
     offset = 0
+    base_fn_geom = kwargs.pop("base_fn_geom", None)   # soleiras: base por poligono (lamina)
     for geom in gdf_corpo.geometry:
+        kw_geom = dict(kwargs)
+        if base_fn_geom is not None:
+            kw_geom["base_fn"] = base_fn_geom(geom)
         recorte = geom.intersection(caixa)
         if recorte.is_empty:
             continue
@@ -412,7 +446,7 @@ def construir_corpo_cortado(gdf_corpo, elevacao_fn, eixo, valor_corte, bbox_ampl
         for parte in partes:
             if parte.geom_type != "Polygon" or parte.area < 1.0:
                 continue
-            v, f = construir_solido(parte, elevacao_fn, **kwargs)
+            v, f = construir_solido(parte, elevacao_fn, **kw_geom)
             if len(v) == 0:
                 continue
             todos_v.append(v)
@@ -509,11 +543,22 @@ def montar_estado(eixo, j, invertido, grid_x, grid_y, grid_z, grid_contatos, top
         dados[f"camada_{k}_parede"] = dict(x=px, y=py, z=pz, i=pi, j=pj, k=pk)
         dados[f"camada_{k}_fundo"] = dict(x=gx, y=gy, z=gbase)
 
+    fr = DADOS_MC["par"]["membros_rb"]; fi = DADOS_MC["par"]["membros_ir"]
+    c2, c3, c4, c5 = (cortar(grid_contatos[m]) for m in (2, 3, 4, 5))
+    membros = dict(membro_rb1=c4 - fr[0][1] * (c4 - c5), membro_rb2=c4 - (fr[0][1] + fr[1][1]) * (c4 - c5), membro_ir=c2 - fi[0][1] * (c2 - c3))
+    for chave, gz_m in membros.items():
+        # contorno da grade cortada (as 4 bordas): nas bordas expostas e a linha do contato interno na face; um unico traco, com None entre as bordas
+        mx, my, mz = [], [], []
+        for ix, iy, iz in ((gx[0, :], gy[0, :], gz_m[0, :]), (gx[-1, :], gy[-1, :], gz_m[-1, :]), (gx[:, 0], gy[:, 0], gz_m[:, 0]), (gx[:, -1], gy[:, -1], gz_m[:, -1])):
+            mx += list(ix) + [None]; my += list(iy) + [None]; mz += list(iz) + [None]
+        dados[chave] = dict(x=mx, y=my, z=mz)
+
     dados["quaternario_topo"] = dict(x=gx, y=gy, z=cortar(topo_quat))
     dados["quaternario_fundo"] = dict(x=gx, y=gy, z=cortar(fundo_quat))
 
     for chave, _, _, grupo, _ in itx.CLASSES:   # soleiras e fingers: ate o topo da Serra Alta; diques: corpo vertical
-        kw = (dict(base_fn=lambda x, y: elevacao_topo_irati(x, y, elevacao_fn), espessura_minima=ESPESSURA_MINIMA_SILL)
+        kw = (dict(base_fn_geom=lambda geom: (lambda hm: (lambda x, y: base_lamina(hm, x, y, elevacao_fn)))(h_minimo_poligono(geom, elevacao_fn)),
+                   espessura_minima=ESPESSURA_MINIMA_SILL)
               if grupo == "Soleira" else dict(base_fn=lambda x, y: elevacao_fundo_bloco(x, y, elevacao_fn), espessura_minima=ESPESSURA_MINIMA_SILL))
         dados[chave] = construir_corpo_cortado(corpos_gdf[chave], elevacao_fn, eixo, valor_corte, bbox_amplo, invertido=invertido, **kw)
 
@@ -529,6 +574,8 @@ def montar_estado(eixo, j, invertido, grid_x, grid_y, grid_z, grid_contatos, top
 
 
 def trace_de_tipo(chave, payload):
+    if chave.startswith("membro_"):
+        return go.Scatter3d(**payload)
     if chave.endswith("_parede") or chave in itx.CHAVES or chave.startswith("geo_"):
         return go.Mesh3d(**payload)
     return go.Surface(**payload)
@@ -692,6 +739,14 @@ def main():
         opacity=1.0, name="Satélite (Esri, provisório)", showlegend=False, visible=False,
     ))
 
+    # membros (hipotese): linhas pontilhadas dos contatos internos do Rio Bonito (Sideropolis/Paraguacu/Triunfo) e do Irati
+    # (Assistencia/Taquaral); proporcoes do relatorio Criciuma (CPRM) e de Costa (2015). Nao mudam a cor das unidades.
+    for i, chave in enumerate(("membro_rb1", "membro_rb2", "membro_ir")):
+        fig.add_trace(go.Scatter3d(
+            **estado_inicial[chave], mode="lines", line=dict(color="rgba(255,255,255,0.85)", width=3, dash="dot"),
+            name="Membros (hipótese)", legendgroup="membros", showlegend=(i == 0), hoverinfo="skip", legendrank=3.5,
+        ))
+
     # seta do norte -- trace 3D fixa (nao entra na lista de indices dos frames
     # de corte, entao nao muda com a posicao/direcao do corte). Aponta +Y
     # (norte real em UTM), gira junto com a camera ao orbitar a cena (ao
@@ -851,8 +906,8 @@ def main():
                 fig.add_trace(go.Scatter3d(x=ex, y=ey, z=ez, mode="lines", line=dict(color=cor, width=5),
                                            name=f"Lineamento {tipo.lower()}", showlegend=False, visible=False, hoverinfo="name"))
 
-    idx_geo_inicio = 1 + len(ORDEM_TRACES_RESTO) - len(CHAVES_GEO) - 1  # indice da 1a trace de decalque
-    idx_satelite_trace = 1 + len(ORDEM_TRACES_RESTO) - 1  # ultimo item de ORDEM_TRACES_RESTO
+    idx_geo_inicio = 1 + ORDEM_TRACES_RESTO.index(CHAVES_GEO[0])  # indice da 1a trace de decalque
+    idx_satelite_trace = 1 + ORDEM_TRACES_RESTO.index("topografia_satelite")
 
     # 4 modos de corte: eixo x/y, cada um normal (mantem lado "menor") ou
     # invertido (mantem lado "maior") -- deixa escolher de qual lado o corte
